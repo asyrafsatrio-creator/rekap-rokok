@@ -149,15 +149,16 @@ async function sync(forceRetryFailed = false) {
   if (busy || !cfg.url || !navigator.onLine) return;
 
   const pendingItems = queue.filter(q => q.status === 'pending');
-  if (!pendingItems.length) return;
 
   busy = true;
   updateHeaderBadges();
 
   try {
+    let first = true; // selalu hubungi server sekali, walau antrean kosong, untuk mengambil data
     while (true) {
       const batch = queue.filter(q => q.status === 'pending').slice(0, 25);
-      if (!batch.length) break;
+      if (!batch.length && !first) break;
+      first = false;
 
       batch.forEach(q => { q.status = 'syncing'; });
       updateHeaderBadges();
@@ -210,6 +211,8 @@ async function sync(forceRetryFailed = false) {
       }
     });
     persist();
+    window.lastSyncError = msg;
+    if (!queue.length) toast('Gagal mengambil data: ' + msg);
   } finally {
     busy = false;
     updateHeaderBadges();
@@ -512,6 +515,7 @@ function renderRekap() {
       <div class="row" style="flex:0 0 auto">
         <b>${mode === 'restock' ? '+' + num(t.items.reduce((s, i) => s + i.packs, 0)) + ' bks' : rp(t.total)}</b>
         ${mode === 'sale' && t.paid === false ? `<button type="button" class="btn-xs" data-mark-paid="${esc(t.id)}">Lunasi</button>` : ''}
+        <button type="button" class="btn-xs ghost" data-edit-tx="${esc(t.id)}">Ubah</button>
         <button type="button" class="btn-xs ghost" data-void="${esc(t.id)}">Batal</button>
       </div>
     </li>`;
@@ -897,14 +901,14 @@ const PARTNER_KEY = 'rr_partner_photo';
 function applyPartnerPhoto() {
   const custom = localStorage.getItem(PARTNER_KEY);
   const src = custom || 'partner-192.png';
-  const bgSrc = custom || 'partner-512.png';
+  const bg = `url('${custom || 'partner-bg.jpg'}')`;
   const av = $('#partnerAvatar');
   const pv = $('#partnerPreview');
   const layer = $('.bg-photo-layer');
   if (av) { av.src = src; av.style.display = ''; }
   if (pv) { pv.src = src; pv.style.display = ''; }
-  if (layer) layer.style.backgroundImage = `url('${bgSrc}')`;
-  document.documentElement.style.setProperty('--partner-bg', `url('${bgSrc}')`);
+  if (layer) layer.style.backgroundImage = bg;
+  document.documentElement.style.setProperty('--partner-bg', bg);
 }
 $('#partnerPhotoInput')?.addEventListener('change', e => {
   const file = e.target.files?.[0];
@@ -980,3 +984,72 @@ applyTheme(localStorage.getItem(THEME_KEY) || 'emerald');
   };
   inp.closest('label').after(btn);
 })();
+
+// Ubah transaksi yang sudah tersimpan (stok ikut disesuaikan)
+function openEditTx(id) {
+  const t = db.tx[id];
+  if (!t) return;
+  const mode = t.mode || 'sale';
+  const sale = mode === 'sale';
+  const dlg = document.createElement('dialog');
+  dlg.className = 'card edit-dlg';
+  dlg.innerHTML = `<form method="dialog">
+    <h3>Ubah Transaksi</h3>
+    ${t.items.map((i, x) => `<p><b>${esc(i.name)} (${i.unit})</b></p>
+      <div class="row">
+        <label>Jumlah<input name="q${x}" type="number" min="0" step="1" required value="${i.qty}"></label>
+        ${sale ? `<label>Harga satuan<input name="p${x}" type="number" min="0" step="any" required value="${i.price}"></label>` : ''}
+      </div>`).join('')}
+    <label>${sale ? 'Nama pembeli' : 'Catatan'}<input name="buyer" value="${esc(t.buyer || '')}"></label>
+    ${sale ? `<div class="row">
+      <label>Bayar<select name="pay"><option>Cash</option><option ${t.pay === 'TF' ? 'selected' : ''}>TF</option></select></label>
+      <label>Status<select name="paid"><option value="1">Lunas</option><option value="0" ${t.paid === false ? 'selected' : ''}>Belum Lunas</option></select></label>
+    </div>` : ''}
+    <small>Jumlah 0 = barang dihapus dari transaksi.</small>
+    <button value="save" class="main">Simpan Perubahan</button>
+    <button value="cancel" class="ghost" formnovalidate>Tutup</button>
+  </form>`;
+  document.body.append(dlg);
+  dlg.onclose = () => {
+    const f = dlg.querySelector('form').elements;
+    const old = db.tx[id];
+    if (dlg.returnValue === 'save' && old && !old.deleted) {
+      const items = old.items.map((i, x) => {
+        const qty = Number(f['q' + x].value) || 0;
+        return { ...i, qty, price: sale ? Number(f['p' + x].value) || 0 : i.price, packs: i.qty ? i.packs / i.qty * qty : 0 };
+      });
+      if (!items.some(i => i.qty > 0)) {
+        toast('Untuk menghapus semua, pakai tombol Batal');
+      } else {
+        const sign = mode === 'restock' ? 1 : -1;
+        items.forEach((i, x) => {
+          const diff = sign * (i.qty - old.items[x].qty);
+          if (diff) adjustStock(i.pid, i.unit === 'bks' ? diff : 0, i.unit === 'btg' ? diff : 0);
+        });
+        const kept = items.filter(i => i.qty > 0);
+        const total = sale ? Math.round(kept.reduce((s, i) => s + i.price * i.qty, 0)) : 0;
+        const totalCost = kept.reduce((s, i) => s + i.cost * i.qty, 0);
+        commit('tx', {
+          ...old, items: kept, total, totalCost,
+          profit: sale ? total - totalCost : mode === 'bonus' ? -totalCost : 0,
+          buyer: f.buyer.value.trim() || (sale ? 'Tanpa nama' : ''),
+          pay: sale ? f.pay.value : old.pay,
+          paid: sale ? f.paid.value === '1' : old.paid
+        });
+        toast('Transaksi diubah');
+      }
+    }
+    dlg.remove();
+  };
+  dlg.showModal();
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-edit-tx]');
+  if (b) openEditTx(b.dataset.editTx);
+});
+
+// Tampilkan penyebab gagal sinkron saat badge diklik
+$('#queueBadge').addEventListener('click', () => {
+  const err = window.lastSyncError || queue.find(q => q.lastError)?.lastError;
+  if (queue.length && err) alert('Penyebab gagal: ' + err);
+});

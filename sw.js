@@ -1,5 +1,5 @@
-const CACHE = 'rekap-rokok-v14';
-const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.json', 'icon-192.png', 'icon-512.png', 'partner-192.png', 'partner-512.png'];
+const CACHE = 'rekap-rokok-v18';
+const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.json', 'icon-192.png', 'icon-512.png', 'partner-192.png', 'partner-bg.jpg'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => Promise.allSettled(ASSETS.map(a => c.add(a)))).then(() => self.skipWaiting()));

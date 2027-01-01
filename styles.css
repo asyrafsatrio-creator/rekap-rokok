@@ -742,3 +742,16 @@ header, nav, #cartBox, .card, .card-list {
   background: var(--card);
   border: 1px dashed var(--glass-border);
 }
+
+/* Latar dibuat lebih terang. Angka makin kecil = foto makin jelas */
+.bg-scrim-layer {
+  background: linear-gradient(180deg, rgba(8, 12, 10, 0.40) 0%, rgba(8, 12, 10, 0.60) 100%);
+}
+
+.bg-photo-layer { background-position: center 45%; }
+.partner-card .avatar-lg { flex: 0 0 68px; }
+.list li .row { flex-wrap: wrap; justify-content: flex-end; max-width: 60%; }
+.list li .row > * { flex: 0 0 auto; }
+.edit-dlg { margin: auto; width: min(94vw, 420px); max-height: 85vh; overflow-y: auto; color: var(--ink); background: #161d1a; }
+.edit-dlg::backdrop { background: rgba(0, 0, 0, 0.7); }
+.edit-dlg select { width: 100%; font: inherit; color: var(--ink); background: #0f1412; border: 1px solid var(--line); border-radius: 10px; min-height: 44px; margin: 4px 0 10px; }
