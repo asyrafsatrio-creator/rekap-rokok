@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="id" class="dark">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>Rekap Rokok</title>
+  <meta name="theme-color" content="#161d1a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Rekap Rokok">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+
+<body>
+  <div class="bg-photo-layer" aria-hidden="true"></div>
+  <div class="bg-scrim-layer" aria-hidden="true"></div>
+  <header>
+    <div class="brand"><img id="partnerAvatar" src="partner-192.png" alt="Foto pacar" class="avatar"
+        onerror="this.style.display='none'">
+      <div>
+        <h1>Rekap Rokok</h1><span class="sub">POS &amp; Stok Harian</span>
+      </div>
+    </div>
+    <div class="hdr-badges">
+      <span id="netBadge" class="badge online">Online</span>
+      <button id="queueBadge" class="badge queue" type="button" title="Lihat antrean sinkronisasi">Tersinkron</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Drawer / Modal Antrean Sync -->
+    <div id="syncModal" class="card modal-card" hidden>
+      <div class="card-head">
+        <h3>Status Sinkronisasi &amp; Antrean</h3>
+        <button id="closeSyncModal" type="button" class="btn-xs ghost">Tutup</button>
+      </div>
+      <p id="syncSummaryText" class="mute-sm"></p>
+      <div class="row mt-8">
+        <button id="retryAllBtn" type="button" class="main btn-sm">Coba Ulang Semua</button>
+        <button id="clearSyncedBtn" type="button" class="ghost btn-sm">Bersihkan Error</button>
+      </div>
+      <ul id="queueList" class="list mt-8"></ul>
+    </div>
+
+    <!-- TAB 1: TRANSAKSI -->
+    <section id="input">
+      <div class="seg" id="txMode">
+        <button type="button" data-mode="sale" class="on">Jual</button>
+        <button type="button" data-mode="bonus">Bonus / Sampel</button>
+        <button type="button" data-mode="restock">Restock (+)</button>
+      </div>
+
+      <div class="search-wrap">
+        <input id="searchProd" type="search" placeholder="Cari merk rokok...">
+      </div>
+
+      <div id="quick" class="grid"></div>
+
+      <div id="cartBox" class="card" hidden>
+        <div class="card-head">
+          <h3 id="cartTitle">Keranjang Penjualan</h3>
+          <button id="clearCart" type="button" class="btn-xs ghost">Kosongkan</button>
+        </div>
+        <ul id="cart" class="list"></ul>
+
+        <div id="saleFields">
+          <div class="seg" id="pay">
+            <button type="button" data-pay="Cash" class="on">Cash</button>
+            <button type="button" data-pay="TF">TF</button>
+          </div>
+          <div class="row">
+            <input id="buyer" placeholder="Nama pembeli (opsional, kosong = tanpa nama)">
+            <button id="paidToggle" type="button" class="status-pill lunas" data-paid="true">Lunas</button>
+          </div>
+        </div>
+
+        <div id="noteField" hidden>
+          <input id="txNote" placeholder="Catatan (misal: nama penerima sampel / supplier)">
+        </div>
+
+        <button id="save" type="button" class="main">Simpan Transaksi</button>
+      </div>
+    </section>
+
+    <!-- TAB 2: REKAP -->
+    <section id="rekap" hidden>
+      <div class="seg" id="range">
+        <button type="button" data-r="day" class="on">Hari ini</button>
+        <button type="button" data-r="week">Minggu</button>
+        <button type="button" data-r="month">Bulan</button>
+        <button type="button" data-r="custom">Pilih</button>
+      </div>
+      <div id="custom" class="row" hidden>
+        <input type="date" id="from">
+        <input type="date" id="to">
+      </div>
+
+      <div id="summary" class="card"></div>
+
+      <h2>Konsolidasi per Pembeli</h2>
+      <ul id="buyersList" class="list card-list"></ul>
+
+      <h2>Per Merk (Terjual &amp; Sampel)</h2>
+      <ul id="brands" class="list card-list"></ul>
+
+      <h2>Riwayat Transaksi</h2>
+      <ul id="history" class="list card-list"></ul>
+
+      <button id="csv" type="button" class="ghost">Unduh CSV Rekap</button>
+    </section>
+
+    <!-- TAB 3: PRODUK -->
+    <section id="produk" hidden>
+      <form id="pform" class="card">
+        <div class="card-head">
+          <h3 id="pformTitle">Tambah / Edit Produk</h3>
+          <button type="reset" class="btn-xs ghost">Reset</button>
+        </div>
+        <input type="hidden" name="id">
+        <label>Merk <span class="req">*</span>
+          <input name="name" required maxlength="48" placeholder="Contoh: Bonte Matcha">
+        </label>
+
+        <div class="row">
+          <label>Modal / bungkus (Rp)
+            <input name="cost" id="fCost" type="number" inputmode="numeric" min="0" step="100" placeholder="0">
+          </label>
+          <label>Isi (batang) <span class="req">*</span>
+            <input name="isi" id="fIsi" type="number" inputmode="numeric" min="1" max="100" value="16" required>
+          </label>
+        </div>
+
+        <div class="row">
+          <label>Jual / bungkus (Rp)
+            <input name="price" id="fPrice" type="number" inputmode="numeric" min="0" step="100" placeholder="0">
+          </label>
+          <label>Jual / batang (Rp)
+            <input name="stick" id="fStick" type="number" inputmode="numeric" min="0" step="100" placeholder="opsional">
+          </label>
+        </div>
+
+        <div id="calcPreview" class="calc-box"></div>
+
+        <div class="row">
+          <label>Stok Bungkus (utuh)
+            <input name="stockPacks" type="number" inputmode="numeric" min="0" value="0">
+          </label>
+          <label>Stok Batang (eceran)
+            <input name="stockSticks" type="number" inputmode="numeric" min="0" value="0">
+          </label>
+        </div>
+
+        <button type="submit" class="main">Simpan Produk</button>
+      </form>
+
+      <div class="card-head mt-16">
+        <h2>Daftar Produk &amp; Stok</h2>
+        <button id="seedBtn" type="button" class="btn-xs ghost">Muat Data Default</button>
+      </div>
+      <ul id="plist" class="list card-list"></ul>
+
+      <h2>Tema Warna</h2>
+      <div class="card">
+        <small>Pilih aksen warna utama (tersimpan otomatis di perangkat).</small>
+        <div class="theme-row" id="themeChips">
+          <button type="button" class="theme-chip" data-theme-pick="emerald"><span class="swatch"
+              style="background:#1fa36b"></span>Emerald</button>
+          <button type="button" class="theme-chip" data-theme-pick="blue"><span class="swatch"
+              style="background:#2f78c4"></span>Slate Blue</button>
+          <button type="button" class="theme-chip" data-theme-pick="amber"><span class="swatch"
+              style="background:#d97724"></span>Amber</button>
+          <button type="button" class="theme-chip" data-theme-pick="plum"><span class="swatch"
+              style="background:#9e4770"></span>Plum</button>
+          <button type="button" class="theme-chip" data-theme-pick="mono"><span class="swatch"
+              style="background:#e5e9e6"></span>Mono</button>
+        </div>
+      </div>
+
+      <h2>Tampilan &amp; Foto</h2>
+      <div class="card partner-card">
+        <div class="row">
+          <img id="partnerPreview" src="partner-192.png" alt="Preview foto" class="avatar-lg"
+            onerror="this.style.display='none'">
+          <div>
+            <b>Foto Header &amp; Watermark</b>
+            <small>Bisa pakai foto bawaan atau ganti foto sendiri dari perangkat.</small>
+          </div>
+        </div>
+        <input id="partnerPhotoInput" type="file" accept="image/*" class="mt-8">
+        <div class="row">
+          <button id="resetPartnerPhoto" type="button" class="ghost btn-sm">Pakai Foto Bawaan</button>
+        </div>
+      </div>
+
+      <h2>Integrasi Google Sheets</h2>
+      <form id="cfg" class="card">
+        <label>URL Web App Apps Script
+          <input name="url" type="url" placeholder="https://script.google.com/macros/s/…/exec">
+        </label>
+        <label>Token Keamanan
+          <input name="token" type="password" autocomplete="off" placeholder="Opsional sesuai script">
+        </label>
+        <button type="submit" class="main">Simpan &amp; Sinkronkan</button>
+      </form>
+    </section>
+  </main>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+
+  <nav>
+    <button type="button" data-tab="input" class="on">Transaksi</button>
+    <button type="button" data-tab="rekap">Rekap</button>
+    <button type="button" data-tab="produk">Produk</button>
+  </nav>
+
+  <script src="app.js"></script>
+</body>
+
+</html>
