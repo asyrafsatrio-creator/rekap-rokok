@@ -964,3 +964,19 @@ document.addEventListener('click', e => {
   }
 });
 applyTheme(localStorage.getItem(THEME_KEY) || 'emerald');
+
+// Tombol lihat/sembunyikan token
+(() => {
+  const inp = $('#cfg').elements.token;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'ghost btn-sm';
+  btn.style.margin = '0 0 10px';
+  btn.textContent = 'Lihat Token';
+  btn.onclick = () => {
+    const hidden = inp.type === 'password';
+    inp.type = hidden ? 'text' : 'password';
+    btn.textContent = hidden ? 'Sembunyikan Token' : 'Lihat Token';
+  };
+  inp.closest('label').after(btn);
+})();
