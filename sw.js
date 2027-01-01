@@ -1,4 +1,4 @@
-const CACHE = 'rekap-rokok-v18';
+const CACHE = 'rekap-rokok-v19';
 const ASSETS = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.json', 'icon-192.png', 'icon-512.png', 'partner-192.png', 'partner-bg.jpg'];
 
 self.addEventListener('install', e => {
