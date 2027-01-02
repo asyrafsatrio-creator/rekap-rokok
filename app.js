@@ -1053,3 +1053,39 @@ $('#queueBadge').addEventListener('click', () => {
   const err = window.lastSyncError || queue.find(q => q.lastError)?.lastError;
   if (queue.length && err) alert('Penyebab gagal: ' + err);
 });
+
+// Tab Payment: foto pilihan di perangkat, kalau tidak ada pakai qris.png
+(() => {
+  const KEY = 'qrisPhoto', img = $('#qrisImg'), empty = $('#qrisEmpty');
+  const show = () => {
+    let saved = null;
+    try { saved = localStorage.getItem(KEY); } catch { }
+    img.hidden = false;
+    empty.hidden = true;
+    img.src = saved || 'qris.png';
+  };
+  img.onerror = () => { img.hidden = true; empty.hidden = false; };
+  $('#qrisInput').onchange = e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const pic = new Image();
+    pic.onload = () => {
+      const k = Math.min(1, 1200 / Math.max(pic.width, pic.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(pic.width * k);
+      c.height = Math.round(pic.height * k);
+      const g = c.getContext('2d');
+      g.fillStyle = '#fff';
+      g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(pic, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(pic.src);
+      try { localStorage.setItem(KEY, c.toDataURL('image/jpeg', 0.92)); show(); toast('Foto QRIS disimpan'); }
+      catch { toast('Penyimpanan penuh, foto gagal disimpan'); }
+    };
+    pic.onerror = () => toast('File bukan gambar yang bisa dibaca');
+    pic.src = URL.createObjectURL(file);
+    e.target.value = '';
+  };
+  $('#qrisReset').onclick = () => { try { localStorage.removeItem(KEY); } catch { } show(); };
+  show();
+})();

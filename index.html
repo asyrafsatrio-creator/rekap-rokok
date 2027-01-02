@@ -205,6 +205,18 @@
         <button type="submit" class="main">Simpan &amp; Sinkronkan</button>
       </form>
     </section>
+    <!-- TAB 4: PAYMENT -->
+    <section id="payment" hidden>
+      <div class="card qris-card">
+        <h3>Bayar pakai QRIS</h3>
+        <img id="qrisImg" alt="Kode QRIS">
+        <p id="qrisEmpty" class="mute-sm" hidden>Belum ada foto QRIS. Pilih foto di bawah.</p>
+        <label class="mt-8">Ganti foto QRIS (disimpan di perangkat ini)
+          <input id="qrisInput" type="file" accept="image/*">
+        </label>
+        <button id="qrisReset" type="button" class="ghost btn-sm">Hapus foto pilihan</button>
+      </div>
+    </section>
   </main>
 
   <div id="toast" role="status" aria-live="polite"></div>
@@ -213,6 +225,7 @@
     <button type="button" data-tab="input" class="on">Transaksi</button>
     <button type="button" data-tab="rekap">Rekap</button>
     <button type="button" data-tab="produk">Produk</button>
+    <button type="button" data-tab="payment">Payment</button>
   </nav>
 
   <script src="app.js"></script>

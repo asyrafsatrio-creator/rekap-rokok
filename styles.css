@@ -826,3 +826,5 @@ nav .on,
   width: auto;
   flex: 0 0 auto;
 }
+.qris-card { text-align: center; }
+#qrisImg { display: block; width: 100%; max-width: 420px; max-height: 65vh; object-fit: contain; margin: 10px auto; padding: 10px; background: #fff; border-radius: 12px; }
