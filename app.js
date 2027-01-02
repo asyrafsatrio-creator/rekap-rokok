@@ -43,6 +43,7 @@ queue = Array.isArray(queue) ? queue.map(item => ({
 })) : [];
 
 let cart = [];
+let heldCart = []; // Jual + Bonus satu keranjang, Restock terpisah
 let txMode = 'sale'; // 'sale' | 'bonus' | 'restock'
 let pay = 'Cash';
 let isPaid = true;
@@ -354,25 +355,23 @@ function render() {
 
 function renderCart() {
   $('#cartBox').hidden = !cart.length;
-  const titles = {
-    sale: 'Keranjang Penjualan',
-    bonus: 'Catat Bonus / Sampel (Modal Keluar)',
-    restock: 'Catat Restock Barang (+)'
-  };
-  $('#cartTitle').textContent = titles[txMode];
-  $('#saleFields').hidden = txMode !== 'sale';
-  $('#noteField').hidden = txMode === 'sale';
+  const restock = txMode === 'restock';
+  const hasSale = cart.some(i => !i.bonus);
+  $('#cartTitle').textContent = restock ? 'Catat Restock Barang (+)' : 'Keranjang Jual + Bonus';
+  $('#saleFields').hidden = restock || !hasSale;
+  $('#noteField').hidden = !restock && hasSale;
 
   $('#cart').innerHTML = cart.map((i, idx) => {
-    const unitPrice = txMode === 'sale' ? i.price : i.cost;
+    const isSale = !restock && !i.bonus;
+    const unitPrice = isSale ? i.price : i.cost;
     return `<li>
       <div>
-        <b>${esc(i.name)}</b>
+        <b>${esc(i.name)}</b> ${i.bonus ? '<span class="tag bonus">Bonus</span>' : ''}
         <div class="unit-switch" role="group" aria-label="Satuan">
           <button type="button" class="unit-btn ${i.unit === 'bks' ? 'on' : ''}" data-unit-idx="${idx}" data-set-unit="bks">Bungkus</button>
           <button type="button" class="unit-btn ${i.unit === 'btg' ? 'on' : ''}" data-unit-idx="${idx}" data-set-unit="btg">Per batang</button>
         </div>
-        <small>${txMode === 'sale' ? 'Subtotal' : 'Nilai Modal'}: ${rp(unitPrice * i.qty)}</small>
+        <small>${isSale ? 'Subtotal' : 'Nilai Modal'}: ${rp(unitPrice * i.qty)}</small>
       </div>
       <button type="button" class="qty" data-q="${idx}" data-d="-1" aria-label="Kurangi">−</button>
       <input type="number" class="qty-input" data-qty-input="${idx}" inputmode="numeric" min="0" step="1" value="${i.qty}" aria-label="Jumlah ${esc(i.name)}">
@@ -380,12 +379,13 @@ function renderCart() {
     </li>`;
   }).join('');
 
-  const sumVal = cart.reduce((s, i) => s + (txMode === 'sale' ? i.price : i.cost) * i.qty, 0);
-  const btnLabel = txMode === 'sale'
-    ? `Simpan Penjualan (${rp(sumVal)})`
-    : txMode === 'bonus'
+  const sumVal = cart.reduce((s, i) => s + (restock || i.bonus ? i.cost : i.price) * i.qty, 0);
+  const paidSum = cart.reduce((s, i) => s + (i.bonus ? 0 : i.price * i.qty), 0);
+  const btnLabel = restock
+    ? `Simpan Restock (${rp(sumVal)})`
+    : !hasSale
       ? `Simpan Bonus / Sampel (${rp(sumVal)})`
-      : `Simpan Restock (${rp(sumVal)})`;
+      : `Simpan ${cart.some(i => i.bonus) ? 'Jual + Bonus' : 'Penjualan'} (${rp(paidSum)})`;
   $('#save').textContent = btnLabel;
 }
 
@@ -592,8 +592,8 @@ document.addEventListener('click', e => {
   }
 
   if (d.mode) {
+    if ((d.mode === 'restock') !== (txMode === 'restock')) [cart, heldCart] = [heldCart, cart];
     txMode = d.mode;
-    cart = [];
     markSeg();
     render();
   }
@@ -611,11 +611,12 @@ document.addEventListener('click', e => {
       return;
     }
 
-    const existing = cart.find(i => i.pid === p.id && i.unit === d.unit && !i.promo);
+    const existing = cart.find(i => i.pid === p.id && i.unit === d.unit && !i.promo && !!i.bonus === (txMode === 'bonus'));
     if (existing) existing.qty++;
     else {
       cart.push({
         pid: p.id,
+        bonus: txMode === 'bonus',
         name: p.name,
         unit: d.unit,
         qty: 1,
@@ -634,7 +635,7 @@ document.addEventListener('click', e => {
     const isi = Math.max(1, Number(p.isi) || 16);
     const unitCost = (Number(p.cost) || 0) / isi;
     const bundleUnitPrice = BUNDLE_PROMO.price / BUNDLE_PROMO.qty;
-    const existing = cart.find(i => i.pid === p.id && i.unit === 'btg' && i.promo === '3for5k');
+    const existing = cart.find(i => i.pid === p.id && i.unit === 'btg' && i.promo === '3for5k' && !i.bonus);
     if (existing) existing.qty += BUNDLE_PROMO.qty;
     else {
       cart.push({
@@ -662,11 +663,11 @@ document.addEventListener('click', e => {
       const unitPrice = targetUnit === 'btg'
         ? (Number(prod.stick) || Math.ceil(unitCost / 500) * 500)
         : (Number(prod.price) || 0);
-      if (txMode === 'sale' && unitPrice <= 0) {
+      if (txMode !== 'restock' && !item.bonus && unitPrice <= 0) {
         toast(`Harga ${targetUnit === 'btg' ? 'per batang' : 'bungkus'} ${prod.name} belum diatur`);
         return;
       }
-      const sameRow = cart.findIndex((row, rIdx) => rIdx !== idx && row.pid === item.pid && row.unit === targetUnit && !row.promo);
+      const sameRow = cart.findIndex((row, rIdx) => rIdx !== idx && row.pid === item.pid && row.unit === targetUnit && !row.promo && !!row.bonus === !!item.bonus);
       delete item.promo;
       item.name = prod.name;
       item.unit = targetUnit;
@@ -761,37 +762,42 @@ $('#clearCart').onclick = () => {
 
 $('#save').onclick = () => {
   if (!cart.length) return;
-  const buyer = txMode === 'sale'
-    ? ($('#buyer').value.trim() || 'Tanpa nama')
-    : $('#txNote').value.trim();
+  const restock = txMode === 'restock';
+  const name = $('#buyer').value.trim();
+  const note = $('#txNote').value.trim();
+  const hasSale = cart.some(i => !i.bonus);
+  const groups = restock
+    ? [['restock', cart]]
+    : [['sale', cart.filter(i => !i.bonus)], ['bonus', cart.filter(i => i.bonus)]].filter(g => g[1].length);
 
-  const items = cart.map(({ isi, ...i }) => ({
-    ...i,
-    packs: i.unit === 'btg' ? i.qty / isi : i.qty
-  }));
+  const txs = groups.map(([mode, rows]) => {
+    const sale = mode === 'sale';
+    const items = rows.map(({ isi, bonus, ...i }) => ({
+      ...i,
+      packs: i.unit === 'btg' ? i.qty / isi : i.qty
+    }));
+    const total = sale ? items.reduce((s, i) => s + i.price * i.qty, 0) : 0;
+    const totalCost = items.reduce((s, i) => s + i.cost * i.qty, 0);
 
-  const total = txMode === 'sale' ? items.reduce((s, i) => s + i.price * i.qty, 0) : 0;
-  const totalCost = items.reduce((s, i) => s + i.cost * i.qty, 0);
-  const profit = txMode === 'sale' ? (total - totalCost) : txMode === 'bonus' ? -totalCost : 0;
+    // Potong atau tambah stok fisik
+    items.forEach(i => {
+      const sign = mode === 'restock' ? 1 : -1;
+      adjustStock(i.pid, i.unit === 'bks' ? sign * i.qty : 0, i.unit === 'btg' ? sign * i.qty : 0);
+    });
 
-  // Potong atau tambah stok fisik
-  items.forEach(i => {
-    const sign = txMode === 'restock' ? 1 : -1;
-    adjustStock(i.pid, i.unit === 'bks' ? sign * i.qty : 0, i.unit === 'btg' ? sign * i.qty : 0);
+    return {
+      id: uid(),
+      ts: Date.now(),
+      mode,
+      pay: sale ? pay : '-',
+      paid: sale ? isPaid : true,
+      buyer: sale ? (name || 'Tanpa nama') : (mode === 'bonus' && hasSale ? name : note),
+      items,
+      total,
+      totalCost,
+      profit: sale ? total - totalCost : mode === 'bonus' ? -totalCost : 0
+    };
   });
-
-  const txObj = {
-    id: uid(),
-    ts: Date.now(),
-    mode: txMode,
-    pay: txMode === 'sale' ? pay : '-',
-    paid: txMode === 'sale' ? isPaid : true,
-    buyer,
-    items,
-    total,
-    totalCost,
-    profit
-  };
 
   cart = [];
   pay = 'Cash';
@@ -801,8 +807,8 @@ $('#save').onclick = () => {
   $('#paidToggle').className = 'status-pill lunas';
   $('#buyer').value = '';
   $('#txNote').value = '';
-  commit('tx', txObj);
-  toast(txMode === 'sale' ? 'Penjualan tersimpan' : txMode === 'bonus' ? 'Bonus/sampel tercatat' : 'Stok berhasil ditambah');
+  txs.forEach(t => commit('tx', t));
+  toast(restock ? 'Stok berhasil ditambah' : 'Transaksi tersimpan');
 };
 
 $('#pform').onsubmit = e => {
@@ -949,7 +955,7 @@ function applyTheme(t) {
   const valid = ['emerald', 'blue', 'amber', 'plum', 'mono'];
   const picked = valid.includes(t) ? t : 'emerald';
   document.documentElement.setAttribute('data-theme', picked);
-  try { localStorage.setItem(THEME_KEY, picked); } catch {}
+  try { localStorage.setItem(THEME_KEY, picked); } catch { }
   document.querySelectorAll('[data-theme-pick]').forEach(btn => {
     btn.classList.toggle('active', btn.dataset.themePick === picked);
   });
